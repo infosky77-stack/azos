@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AZOS Dashboard</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #0b0f1a;
+    --surface:   #111827;
+    --border:    #1f2937;
+    --muted:     #374151;
+    --text:      #f9fafb;
+    --sub:       #9ca3af;
+    --idle:      #10b981;
+    --idle-bg:   #052e16;
+    --idle-bd:   #064e3b;
+    --busy:      #f59e0b;
+    --busy-bg:   #1c1100;
+    --busy-bd:   #78350f;
+    --dead:      #ef4444;
+    --dead-bg:   #1f0505;
+    --dead-bd:   #7f1d1d;
+    --blue:      #3b82f6;
+    --blue-bg:   #0c1a3a;
+    --violet:    #8b5cf6;
+    --green:     #22c55e;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'SF Mono', 'Cascadia Code', 'Fira Code', monospace;
+    font-size: 13px;
+    min-height: 100vh;
+  }
+
+  /* ── Header ─────────────────────────────── */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(11,15,26,.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 24px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .logo {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .logo-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--idle);
+    box-shadow: 0 0 8px var(--idle);
+  }
+
+  .live-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--idle);
+    letter-spacing: .08em;
+  }
+  .live-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--idle);
+    animation: pulse-green 1.4s ease-in-out infinite;
+  }
+
+  .stats-bar {
+    margin-left: auto;
+    display: flex;
+    gap: 2px;
+  }
+  .stat-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .stat-pill .val {
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .stat-pill.idle  { border-color: var(--idle-bd);  color: var(--idle); }
+  .stat-pill.busy  { border-color: var(--busy-bd);  color: var(--busy); }
+  .stat-pill.dead  { border-color: var(--dead-bd);  color: var(--dead); }
+  .stat-pill.pend  { border-color: var(--muted);    color: var(--sub);  }
+  .stat-pill.done  { border-color: #14532d;         color: var(--green);}
+
+  /* ── Layout ──────────────────────────────── */
+  main { padding: 24px; display: flex; flex-direction: column; gap: 28px; max-width: 1400px; margin: 0 auto; }
+
+  .section-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    color: var(--sub);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .section-title span { color: var(--muted); font-weight: 400; }
+
+  /* ── Node Grid ───────────────────────────── */
+  #node-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+  }
+
+  .node-card {
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    transition: border-color .25s, box-shadow .25s;
+    position: relative;
+    overflow: hidden;
+  }
+  .node-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    border-radius: 14px 14px 0 0;
+    transition: background .25s;
+  }
+  .node-card.idle  { border-color: var(--idle-bd); background: var(--idle-bg); }
+  .node-card.idle::before  { background: var(--idle); }
+  .node-card.busy  { border-color: var(--busy-bd); background: var(--busy-bg); box-shadow: 0 0 18px rgba(245,158,11,.12); }
+  .node-card.busy::before  { background: var(--busy); animation: shimmer 2s linear infinite; }
+  .node-card.unreachable { border-color: var(--dead-bd); background: var(--dead-bg); }
+  .node-card.unreachable::before { background: var(--dead); }
+
+  .node-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .node-icon {
+    width: 36px; height: 36px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+  .idle .node-icon  { background: rgba(16,185,129,.15); }
+  .busy .node-icon  { background: rgba(245,158,11,.15); animation: pulse-amber 1.6s ease-in-out infinite; }
+  .unreachable .node-icon { background: rgba(239,68,68,.15); }
+
+  .node-status-badge {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .1em;
+    padding: 3px 8px;
+    border-radius: 6px;
+    text-transform: uppercase;
+  }
+  .idle .node-status-badge  { background: var(--idle-bd); color: var(--idle); }
+  .busy .node-status-badge  { background: var(--busy-bd); color: var(--busy); }
+  .unreachable .node-status-badge { background: var(--dead-bd); color: var(--dead); }
+
+  .node-label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+    margin-top: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .node-addr {
+    font-size: 10px;
+    color: var(--sub);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .node-id {
+    font-size: 9px;
+    color: var(--muted);
+    margin-top: 1px;
+    font-family: monospace;
+  }
+
+  .node-task {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(255,255,255,.04);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 11px;
+    border: 1px solid rgba(255,255,255,.06);
+    min-height: 32px;
+  }
+  .node-task .task-kind {
+    color: var(--busy);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .node-task .task-empty { color: var(--muted); font-style: italic; }
+
+  .node-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10px;
+    color: var(--sub);
+  }
+  .completed-count {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .completed-count .num { font-weight: 700; color: var(--green); }
+
+  .hb-time { font-size: 9px; color: var(--muted); }
+
+  /* ── Task Table ──────────────────────────── */
+  .task-filters {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+  .filter-btn {
+    padding: 5px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--sub);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all .15s;
+    letter-spacing: .06em;
+  }
+  .filter-btn:hover { border-color: var(--muted); color: var(--text); }
+  .filter-btn.active { background: var(--surface); border-color: var(--blue); color: var(--blue); }
+
+  .task-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .task-table th {
+    text-align: left;
+    padding: 8px 12px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+  }
+  .task-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(31,41,55,.6);
+    vertical-align: middle;
+  }
+  .task-table tr:last-child td { border-bottom: none; }
+  .task-table tr:hover td { background: rgba(255,255,255,.02); }
+
+  .task-status-dot {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    font-size: 11px;
+  }
+  .task-status-dot::before {
+    content: '';
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .task-status-dot.pending::before    { background: var(--sub); }
+  .task-status-dot.assigned::before   { background: var(--busy); box-shadow: 0 0 6px var(--busy); animation: pulse-amber 1.4s infinite; }
+  .task-status-dot.completed::before  { background: var(--green); }
+  .task-status-dot.failed::before     { background: var(--dead); }
+  .task-status-dot.pending   { color: var(--sub); }
+  .task-status-dot.assigned  { color: var(--busy); }
+  .task-status-dot.completed { color: var(--green); }
+  .task-status-dot.failed    { color: var(--dead); }
+
+  .task-kind-chip {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 5px;
+    background: rgba(59,130,246,.12);
+    color: var(--blue);
+    border: 1px solid rgba(59,130,246,.2);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .priority-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .priority-track {
+    width: 48px; height: 4px;
+    background: var(--muted);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .priority-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--violet);
+  }
+
+  .node-ref {
+    font-size: 10px;
+    color: var(--sub);
+    font-family: monospace;
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .empty-state {
+    text-align: center;
+    padding: 48px 24px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  /* ── Animations ──────────────────────────── */
+  @keyframes pulse-green {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .3; }
+  }
+  @keyframes pulse-amber {
+    0%, 100% { box-shadow: 0 0 4px rgba(245,158,11,.4); }
+    50% { box-shadow: 0 0 14px rgba(245,158,11,.8); }
+  }
+  @keyframes shimmer {
+    0%   { opacity: 1; }
+    50%  { opacity: .5; }
+    100% { opacity: 1; }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .node-card { animation: fade-in .2s ease; }
+
+  /* ── Error banner ────────────────────────── */
+  #error-banner {
+    display: none;
+    position: fixed;
+    bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: var(--dead-bg);
+    border: 1px solid var(--dead-bd);
+    color: var(--dead);
+    padding: 10px 20px;
+    border-radius: 10px;
+    font-size: 12px;
+    z-index: 100;
+  }
+
+  /* ── Scrollbar ───────────────────────────── */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    AZOS
+  </div>
+  <div class="live-badge">
+    <div class="live-dot"></div>
+    LIVE
+  </div>
+  <div class="stats-bar">
+    <div class="stat-pill idle">
+      <span>IDLE</span><span class="val" id="s-idle">—</span>
+    </div>
+    <div class="stat-pill busy">
+      <span>BUSY</span><span class="val" id="s-busy">—</span>
+    </div>
+    <div class="stat-pill dead">
+      <span>DOWN</span><span class="val" id="s-dead">—</span>
+    </div>
+    <div class="stat-pill pend" style="margin-left:8px">
+      <span>PENDING</span><span class="val" id="s-pend">—</span>
+    </div>
+    <div class="stat-pill done">
+      <span>DONE</span><span class="val" id="s-done">—</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- Nodes -->
+  <section>
+    <div class="section-title">
+      Nodes <span id="node-count"></span>
+    </div>
+    <div id="node-grid"></div>
+  </section>
+
+  <!-- Tasks -->
+  <section>
+    <div class="section-title">
+      Tasks <span id="task-count"></span>
+    </div>
+    <div class="task-filters">
+      <button class="filter-btn active" data-filter="all">All</button>
+      <button class="filter-btn" data-filter="pending">Pending</button>
+      <button class="filter-btn" data-filter="assigned">Assigned</button>
+      <button class="filter-btn" data-filter="completed">Completed</button>
+      <button class="filter-btn" data-filter="failed">Failed</button>
+    </div>
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden">
+      <table class="task-table">
+        <thead>
+          <tr>
+            <th>Status</th>
+            <th>Kind</th>
+            <th>Priority</th>
+            <th>Assigned Node</th>
+            <th>Created</th>
+            <th>ID</th>
+          </tr>
+        </thead>
+        <tbody id="task-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<div id="error-banner">⚠ AZOS 서버에 연결할 수 없습니다</div>
+
+<script>
+  const BASE = '';
+  let tasks = [];
+  let nodes = {};
+  let taskFilter = 'all';
+
+  // ── Fetch ────────────────────────────────
+  async function fetchAll() {
+    try {
+      const [statusRes, nodesRes, tasksRes] = await Promise.all([
+        fetch(`${BASE}/status`),
+        fetch(`${BASE}/nodes`),
+        fetch(`${BASE}/tasks`),
+      ]);
+      const status = await statusRes.json();
+      const nodesData = await nodesRes.json();
+      const tasksData = await tasksRes.json();
+
+      nodes = {};
+      for (const n of nodesData.nodes) nodes[n.id] = n;
+      tasks = tasksData.tasks;
+
+      updateStats(status);
+      updateNodes(nodesData.nodes);
+      updateTasks();
+      document.getElementById('error-banner').style.display = 'none';
+    } catch (e) {
+      document.getElementById('error-banner').style.display = 'block';
+    }
+  }
+
+  // ── Stats bar ────────────────────────────
+  function updateStats(s) {
+    document.getElementById('s-idle').textContent = s.idle_nodes;
+    document.getElementById('s-busy').textContent = s.busy_nodes;
+    document.getElementById('s-dead').textContent = s.unreachable_nodes;
+    document.getElementById('s-pend').textContent = s.pending_tasks;
+    document.getElementById('s-done').textContent = s.completed_tasks;
+  }
+
+  // ── Node Grid ────────────────────────────
+  function updateNodes(nodeList) {
+    const grid = document.getElementById('node-grid');
+    document.getElementById('node-count').textContent = `(${nodeList.length})`;
+
+    if (nodeList.length === 0) {
+      grid.innerHTML = '<div class="empty-state">등록된 노드가 없습니다<br><br><code>POST /nodes</code> 로 노드를 추가하세요</div>';
+      return;
+    }
+
+    // 기존 카드 ID 목록
+    const existing = new Set(Array.from(grid.querySelectorAll('[data-node-id]')).map(el => el.dataset.nodeId));
+    const incoming = new Set(nodeList.map(n => n.id));
+
+    // 제거된 노드 삭제
+    for (const id of existing) {
+      if (!incoming.has(id)) grid.querySelector(`[data-node-id="${id}"]`)?.remove();
+    }
+
+    for (const node of nodeList) {
+      const cls = node.status === 'idle' ? 'idle' : node.status === 'busy' ? 'busy' : 'unreachable';
+      const icon = node.status === 'idle' ? '🟢' : node.status === 'busy' ? '⚙️' : '🔴';
+      const label = node.label || shortId(node.id);
+      const hbAgo = secsAgo(node.last_heartbeat);
+      const taskKind = node.current_task
+        ? (tasks.find(t => t.id === node.current_task)?.kind ?? node.current_task.slice(0, 8))
+        : null;
+
+      let card = grid.querySelector(`[data-node-id="${node.id}"]`);
+      if (!card) {
+        card = document.createElement('div');
+        card.dataset.nodeId = node.id;
+        grid.appendChild(card);
+      }
+
+      card.className = `node-card ${cls}`;
+      card.innerHTML = `
+        <div class="node-header">
+          <div class="node-icon">${icon}</div>
+          <span class="node-status-badge">${node.status}</span>
+        </div>
+        <div>
+          <div class="node-label">${label}</div>
+          <div class="node-addr">${node.address}</div>
+          <div class="node-id">${node.id.slice(0, 18)}…</div>
+        </div>
+        <div class="node-task">
+          ${taskKind
+            ? `<span>⚙</span><span class="task-kind">${taskKind}</span>`
+            : `<span class="task-empty">대기 중</span>`}
+        </div>
+        <div class="node-footer">
+          <div class="completed-count">✓ <span class="num">${node.completed_tasks}</span> 완료</div>
+          <div class="hb-time">HB ${hbAgo}s ago</div>
+        </div>
+      `;
+    }
+  }
+
+  // ── Task Table ───────────────────────────
+  function updateTasks() {
+    const filtered = taskFilter === 'all' ? tasks : tasks.filter(t => t.status === taskFilter);
+    document.getElementById('task-count').textContent = `(${tasks.length})`;
+
+    const tbody = document.getElementById('task-tbody');
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state">태스크가 없습니다</div></td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filtered.slice().reverse().map(t => {
+      const node = t.assigned_node ? nodes[t.assigned_node] : null;
+      const nodeLabel = node ? (node.label || shortId(node.id)) : '—';
+      const pct = Math.round((t.priority / 255) * 100);
+      return `
+        <tr>
+          <td><span class="task-status-dot ${t.status}">${t.status}</span></td>
+          <td><span class="task-kind-chip">${t.kind}</span></td>
+          <td>
+            <div class="priority-bar">
+              <div class="priority-track"><div class="priority-fill" style="width:${pct}%"></div></div>
+              <span style="color:var(--sub);font-size:10px">${t.priority}</span>
+            </div>
+          </td>
+          <td><span class="node-ref">${nodeLabel}</span></td>
+          <td style="color:var(--sub);font-size:10px">${fmtTime(t.created_at)}</td>
+          <td style="color:var(--muted);font-size:10px;font-family:monospace">${t.id.slice(0, 8)}…</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  // ── Filter buttons ───────────────────────
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      taskFilter = btn.dataset.filter;
+      updateTasks();
+    });
+  });
+
+  // ── Helpers ──────────────────────────────
+  function shortId(id) { return id.slice(0, 8); }
+
+  function secsAgo(iso) {
+    return Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  }
+
+  function fmtTime(iso) {
+    const d = new Date(iso);
+    return d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+
+  // ── Poll ─────────────────────────────────
+  fetchAll();
+  setInterval(fetchAll, 2000);
+</script>
+</body>
+</html>

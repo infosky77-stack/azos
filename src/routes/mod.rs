@@ -1,14 +1,18 @@
+pub mod dashboard;
 pub mod nodes;
 pub mod tasks;
 
 use axum::{routing::get, Router};
 
 use crate::state::Runtime;
+use dashboard::dashboard;
 use nodes::*;
 use tasks::*;
 
 pub fn router(rt: Runtime) -> Router {
     Router::new()
+        // ── Dashboard ───────────────────────────
+        .route("/", get(dashboard))
         // ── Status ─────────────────────────────
         .route("/status", get(runtime_status))
         // ── Nodes ──────────────────────────────
